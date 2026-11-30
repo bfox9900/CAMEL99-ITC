@@ -12,7 +12,6 @@
 INCLUDE DSK1.VALUES
 INCLUDE DSK1.GRAFIX
 INCLUDE DSK1.AUTOMOTION  \ also pulls in SPRITE library
-INCLUDE DSK1.COLORS
 INCLUDE DSK1.RANDOM
 INCLUDE DSK1.SOUND
 INCLUDE DSK1.JOYST
@@ -21,10 +20,14 @@ INCLUDE DSK1.MALLOC  \ simple low ram allocator
 
 NEEDS SPAWN FROM DSK1.MTASK99
 
+
 \ utilities
 : VBLANK  ( Vaddr n -- ) BL VFILL ; \ fill VDP memory with space char
 : CLIP    ( n lo hi -- n') ROT MIN MAX ; \ CLIP n to lo  hi range
 : BETWEEN ( n lo hi -- ?)  1+ WITHIN ;
+
+\ fast typing
+: VTYPE  ( addr len ) DUP>R VPOS SWAP VWRITE  R> VCOL +!  ;
 
 \ simple faster, case structure. EXITs as soon as match is found
 : :CASE  ( n --) POSTPONE OVER=  POSTPONE IF  POSTPONE DROP ; IMMEDIATE
@@ -83,7 +86,7 @@ DECIMAL
 \ name sprites
   0 CONSTANT #SHIP          \ ship Sprite. (sprite no.s start at zero)
   1 CONSTANT #FLAME         \ retro-rocket flame
-  2 CONSTANT #PHOTON        \ a photon torpedo
+  2 CONSTANT #SHELL         \ Cannon shell
 
 \ name some characters
   1 CONSTANT Brick
@@ -95,6 +98,18 @@ DECIMAL
 
 136 CONSTANT HIJET
 140 CONSTANT LOJET
+
+
+145 CONSTANT VSHELL \ vertical armament shell to show what remains
+
+152 CONSTANT BULLET \ horizontal version for sprite. Uses 4 chars
+
+
+CREATE ARMORY$ 10 C, \ 10 shells in the armory
+VSHELL C, VSHELL C, VSHELL C, VSHELL C, VSHELL C,
+VSHELL C, VSHELL C, VSHELL C, VSHELL C, VSHELL C,
+
+
 
 \ Camel99 CALLCHAR must have all 8 bytes for each character shape
 : SHIP$
@@ -109,9 +124,15 @@ DECIMAL
 : JETLO$
   S" 0000000000000000000001020705030100000000000000000000008040C08000" ;
 
+: BULLET$
+  S" 00000000000010090709100000000000000000000000E0F0F8F0E00000000000" ;
+
+DECIMAL
 : BRICK$  S" FF818181818181FF" ;
 : DAMAGE$ S" 1F1B090D0505091F" ;
 : BAR$    S" FF81BDBDBDBD81FF" ;
+: AMMO$   S" 183C3C3C18183C7E" ;
+: SHELL$  S" 0080CEFFFFCE8000" ;
 
 : SHAPES
   SHIP$   Shipchar CALLCHAR
@@ -121,6 +142,8 @@ DECIMAL
   BAR$    BARCHAR  CALLCHAR
   JETHI$  HIJET    CALLCHAR
   JETLO$  LOJET    CALLCHAR
+  AMMO$   VSHELL   CALLCHAR
+  BULLET$ BULLET   CALLCHAR
 ;
 
  \ Usage: RED BRICKS
@@ -129,11 +152,18 @@ DECIMAL
 : .BORDERS
   BARCHAR SET# WHITE GRAY COLOR
 \ col row  char    cnt
-  0    0  BARCHAR  31 HCHAR
-  0   19  BARCHAR  31 HCHAR
+  0    0  BARCHAR  32 HCHAR
+  0   19  BARCHAR  32 HCHAR
 ;
 
+VARIABLE SHELLS-USED
+
+: .ARMORY ( -- )
+  4 20 AT-XY  VPOS 10 VBLANK
+  ARMORY$ COUNT SHELLS-USED @ -  VTYPE ;
+
 : GameInit
+  SHELLS-USED OFF
   32 TO SCROLLS
    0 TO score
   GRAPHICS ( does clear as well)
@@ -142,6 +172,8 @@ DECIMAL
   .BORDERS
   SHAPES
   CYAN BRICKS
+  VSHELL SET# RUST CLR COLOR
+  .ARMORY
   2 MAGNIFY
 \ char      clr   x   y  spr#
   Shipchar WHITE 10 100  #SHIP SPRITE
@@ -178,6 +210,8 @@ HEX
 CODE 8/1+   ( n -- n')  8/, 1+, NEXT, ENDCODE
 : >XY  ( pix piy -- x y)  8/1+  SWAP  8/1+ SWAP ;
 
+: PUTCHAR ( char x y -- ) S" >VPOS VC!" EVALUATE ; IMMEDIATE
+
 DECIMAL
 \ Random motion vector -5 .. 5
 : RNDV ( -- dx dy) 11 RND 5 - ;
@@ -189,7 +223,7 @@ DECIMAL
     16 MOVING  \ sets the number of sprites for Automotion interrupt
     -2 NOISE  0 DB  200 MS \ loud explosion
 
-    BRICK2 #SHIP POSITION >XY >VPOS VC!
+    BRICK2  #SHIP POSITION >XY PUTCHAR
     RedFlash
 
     \ 12 sprites flying in random directions
@@ -202,18 +236,23 @@ DECIMAL
     200 MS
     SILENT
     12 2 DELSPRITES   \ delete 12 sprites starting at #2
-    1 MOVING
+    3 MOVING
 ;
 
-: CRASH  ( -- )  Explode  DELALL ;
+0 VALUE TASK1  \ will hold PID of scroller task when spawned
+
+: CRASH  ( -- )  TASK1 SLEEP  Explode  DELALL ;
 
 HEX
 83C8 CONSTANT RPTKEY \ magic address in TI-99 system
 
 DECIMAL
+: ENGINES    -2 NOISE -22 DB ;  \ background engine noise
+: THRUSTER   -10 DB  ;          \ louder hiss
+
 : retro-rocket ( char -- ) \ fire retro-rocket
-   -10 DB  \ engine volume up
- \ fire burst has no motion assigned. It follows the ship.
+   THRUSTER
+ \ flame sprite has no motion assigned. It follows the ship.
    ORANGE  #SHIP POSITION  #FLAME SPRITE
 ;
 
@@ -223,27 +262,68 @@ DECIMAL
 : STOP-MOVING
     0 0 #SHIP MOTION         \ stop motion
     #FLAME DELSPRITE
-    -24 DB                   \ engine "idle" volume
+    GEN4 -24 DB               \ engine "idle" volume
 ;
 
- DECIMAL
+: DECAY   ( Speed -- ) 32 0 DO  I DB   DUP TICKS  LOOP  DROP ;
+
+: TINK     GEN3 1200 HZ  100 DECAY  GEN3 MUTE ; \ empty cannon sound
+
+: FIRE
+    BULLET WHITE #SHIP POSITION #SHELL SPRITE  \ create the shell
+    17 0 #SHELL MOTION  \ launch the shell
+    3 MOVING
+    SHELLS-USED 1+!
+;
+
+: ERASE-SHELL
+    0 0 #SHELL MOTION
+    #SHELL DELSPRITE
+;
+
+\ erases block 1 before and 2 after
+: ERASE-BLOCKS  #SHELL POSITION >XY >VPOS 1-  3 VBLANK ;
+
+: CANNON ( -- )
+  SHELLS-USED @ 10 =
+  IF
+    TINK  ( the gun is empty )
+  ELSE
+    FIRE
+    BEGIN
+      PAUSE
+      #SHELL SP.Y VC@ 200 <
+    WHILE
+      #SHELL POSITION >XY GCHAR BL <>
+    UNTIL
+    THEN
+  THEN
+    ERASE-SHELL
+    ERASE-BLOCKS
+    .ARMORY
+;
+
+DECIMAL
 \ DEFER works like a forward reference. We assign what it does later
 DEFER MOVE-SHIP
+: RPTKEY  ( -- c)  RPTKEY ON   KEY? ;
 
 : KEY-MOVER ( -- )
-    RPTKEY ON
-    KEY?
+    RPTKEY
     [CHAR] E :CASE  MOVE-UP     BREAK;  \ move ship up
     [CHAR] X :CASE  MOVE-DOWN   BREAK;  \ move ship down
+    [CHAR] Q :CASE  CANNON      BREAK;  \ fire GUN
   \ no key detected actions:
     DROP
     STOP-MOVING
 ;
 
 : JOYST-MOVER ( -- )
+    PAUSE
     0 JOYST
     16 :CASE  MOVE-UP     BREAK;  \ move ship up
     08 :CASE  MOVE-DOWN   BREAK;  \ move ship down
+    01 :CASE  CANON       BREAK;  \ fire laser
   \ no key detected actions:
     DROP
     STOP-MOVING
@@ -268,14 +348,9 @@ DEFER MOVE-SHIP
   DROP
 ;
 
-\ return true if ship position is over a space char (BL)
-: SAFE?       ( -- ?) #SHIP POSITION >XY  GCHAR BL = ;
-
-\ fast typing
-: VTYPE  ( addr len ) DUP>R VPOS SWAP VWRITE  R> VCOL +!  ;
 
 \ fast score printing
-: .##### ( u --) ABS 0 <#  # # # # #  #> VTYPE ;
+: .##### ( u --) ABS 0 <#  # # # # #  #> VTYPE PAUSE ;
 
 : .SCORE ( -- )
   score hiscore MAX  TO hiscore
@@ -299,25 +374,26 @@ HEX
 HEX 2000 H !  \ reset heap pointer to start of low ram
 \ ****************************************************************
 DECIMAL
-20 C/L@ *          CONSTANT WINDOW_SIZE
-WINDOW_SIZE MALLOC CONSTANT HEAP
+19 C/L@ *          CONSTANT WINDOW_SIZE
+WINDOW_SIZE MALLOC CONSTANT SCRBUFF
 
 \ exposes heap and screen memory as lines 0..23
-  HEAP TABLE32: ]HEAPLN  \ 32 bytes by 20 lines in the heap
-VTOP @ TABLE32: ]SCRLN   \ expose screen memory as an array of lines
+SCRBUFF TABLE32: ]BUFFLN  \ 32 bytes by 20 lines in the Screen buffer
+VTOP @  TABLE32: ]SCRLN   \ expose screen memory as an array of lines
 
 \ copy lines 0 ..19 of screen to Low RAM
-\                   src     dst      #bytes   read VDP
-: SCRCAPTURE ( -- ) VTOP @  HEAP   WINDOW_SIZE VREAD ;
+\                    src     dst      #bytes   read VDP
+: SCR-CAPTURE ( -- ) VTOP @  SCRBUFF WINDOW_SIZE VREAD ;
 
 VARIABLE SPEED
-\ copy screen and write 20 heap lines minus first char, back to screen
-: SCROLL-LEFT ( -- )
-    SCRCAPTURE
+\ write buffer lines minus first char, back to screen
+: SCR-WRITEBACK
     19 1 DO
-      I ]HEAPLN C/L@  1 /STRING  I ]SCRLN  SWAP VWRITE
+      I ]BUFFLN C/L@  1 /STRING  I ]SCRLN  SWAP VWRITE
     LOOP
-  ;
+;
+
+: SCROLL-LEFT ( -- )  PAUSE  SCR-CAPTURE  SCR-WRITEBACK ;
 \ ******************************************************************
 
 0 VALUE A
@@ -330,23 +406,26 @@ VARIABLE SPEED
 \  A=A+INT(RND*5)-2 :: IF A<2 THEN A=2 ELSE IF A>15 THEN A=15
 \  B=B+INT(RND*5)-2 :: IF B<2 THEN B=2 ELSE IF B>15 THEN B=15
 
+
 \ Factored this out of all of the above
+
 :  RND2+/-  ( n -- n')  5 RND 2- +  2 15 CLIP ;
 
 \  // Make sure enough room for ship to pass current column
 \  WHILE A+B>18
 \    IF A>B THEN A=A-1 ELSE B=B-1
 \  WEND
- 16 CONSTANT MAXGAP \ use a constant to save space
+
+15 CONSTANT MAXGAP \ use a constant to save space
 
 : MAKEGAP ( A B -- A' B')
   BEGIN
-    2DUP + MAXGAP 1- >
+    2DUP + MAXGAP >
   WHILE
      2DUP >
      IF   SWAP 1- SWAP
      ELSE 1-
-     THEN
+     THEN PAUSE
   REPEAT
 ;
 
@@ -383,14 +462,18 @@ VARIABLE SPEED
     LastB TESTGAP  DUP TO A  TO LastA
 ;
 
+: VCHAR ( col row char cnt --) \ multi-task friendly version
+  PAUSE 2SWAP >VPOS
+  SWAP 0 ?DO   2DUP VC! VWRAP  LOOP 2DROP ;
+
 : .COLUMN
 \    X   y      char  len
-    31   1      Brick  A       VCHAR   \ draw top
-    31   A      BL     20 B -  VCHAR   \ draw GAP
+    31   1      Brick  A       VCHAR  \ draw TOP
+    31   A      BL     20 B -  VCHAR  \ draw GAP
     31  20 B - 1-  Brick  B    VCHAR  \ draw bottom
 ;
 
-: NEXTCOLUMN  SCROLL-LEFT  GAPCALCS   .COLUMN ;
+: NEXTCOLUMN    SCROLL-LEFT  GAPCALCS   .COLUMN ;
 
 : SPEED--
     SPEED @ 0= IF EXIT THEN
@@ -408,6 +491,19 @@ VARIABLE SPEED
     THEN ( continue...)
 ;
 
+\ ***********************[ TASK CODE ]***********************
+
+\ Task code in normally an endless loop otherwise it must end with STOP
+: SCROLLER-TASK
+    BEGIN
+      NEXTCOLUMN
+      PAUSE
+      SCROLL-COUNTER
+      SPEED @ TICKS
+    AGAIN
+;
+
+\ **********************************************************
 : GET-READY
     \ first moves get no points
     31 0 DO
@@ -419,37 +515,51 @@ VARIABLE SPEED
     GREEN BRICKS
 ;
 
-: ENGINES    -2 NOISE -24 DB ;  \ background engine noise
+: TEST-SHELL
+    #SHELL POSITION >XY >VPOS VC@ BL <>
+    IF
+       TINK
+       BL  #SHELL POSITION >XY PUTCHAR
+    THEN
+;
+
+\ return true if ship position is over a space char (BL)
+: SAFE?    ( -- ?)
+   #SHIP POSITION >XY  GCHAR BL = ;
 
 : GAMELOOP
     ENGINES
     GET-READY
     0   \ scroll counter on data stack
+    TASK1 RESTART
     BEGIN
       SAFE?
     WHILE
-      SCROLL-COUNTER
+      PAUSE
       10 +TO score  \ 10 points for every good loop
       .SCORE
-      SPEED @ TICKS
-      NEXTCOLUMN
       MOVE-SHIP
+      TEST-SHELL
     REPEAT
     DROP
 ;
 
 \ switch to text mode and restart interpreter
-: END
-  STOPMOTION
-  CLEAR ." Camel99 Forth" 500 MS CR ." Bye!"  1000 MS  BYE ;
+: END-GAME
+  STOPMOTION   SINGLE
+  CLEAR ." Camel99 Forth" 500 MS CR ." Bye!"
+  1000 MS ( BYE)
+  TEXT
+;
 
 : RUN
     INIT-MULTI
     GRAPHICS
     TITLE-PAGE
     CONTROL-SELECTOR
-
+    ['] SCROLLER-TASK SPAWN TO TASK1
     AUTOMOTION
+    MULTI
     BEGIN
       GameInit
       .SCORE
@@ -459,17 +569,17 @@ VARIABLE SPEED
       CRASH
       EndGame?
     UNTIL
-    END ;
+    END-GAME ;
 
 \ =============================================================
 \ Save program as binary program for Editor/Assembler Loader
 \ Menu selection 5.
 
-: START   WARM DECIMAL  RUN ; \ 1ST Forth word that will RUN
-  HEX 2000 H !         \ set heap to default value so it won't be saved
-  DECIMAL
-  DP @      ORGDP !    \ save the booting dictionary pointer
-  LATEST @  ORGLAST !  \ save the booting last word in the dictionary
+\ : START   WARM DECIMAL  RUN ; \ 1ST Forth word that will RUN
+\  HEX 2000 H !         \ set heap to default value so it won't be saved
+\  DECIMAL
+\  DP @      ORGDP !    \ save the booting dictionary pointer
+\  LATEST @  ORGLAST !  \ save the booting last word in the dictionary
 
-INCLUDE DSK1.SAVESYS
-' START SAVESYS DSK3.GRIDRUNNER
+\ INCLUDE DSK1.SAVESYS
+\ ' START SAVESYS DSK3.GRIDRUNNER
