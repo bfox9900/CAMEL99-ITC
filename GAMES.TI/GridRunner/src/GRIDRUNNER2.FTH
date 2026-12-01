@@ -8,7 +8,7 @@
 \ Added a gun. :-)
 
 \ add some stuff to the kernel
-\ INCLUDE DSK1.TOOLS
+INCLUDE DSK1.TOOLS
 INCLUDE DSK1.VALUES
 INCLUDE DSK1.GRAFIX
 INCLUDE DSK1.AUTOMOTION  \ also pulls in SPRITE library
@@ -291,10 +291,12 @@ DECIMAL
   ELSE
     FIRE
     BEGIN
+      PAUSE
       #SHELL POSITION >XY GCHAR BL <>
     UNTIL
     ERASE-SHELL
     ERASE-BLOCKS
+    BEEP
     .ARMORY
   THEN
 ;
@@ -319,7 +321,7 @@ DEFER MOVE-SHIP
     0 JOYST
     16 :CASE  MOVE-UP     BREAK;  \ move ship up
     08 :CASE  MOVE-DOWN   BREAK;  \ move ship down
-    01 :CASE ( CANON ) HONK      BREAK;  \ fire laser
+    01 :CASE  CANNON      BREAK;  \ fire laser
   \ no key detected actions:
     DROP
     STOP-MOVING
