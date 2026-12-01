@@ -291,16 +291,12 @@ DECIMAL
   ELSE
     FIRE
     BEGIN
-      PAUSE
-      #SHELL SP.Y VC@ 200 <
-    WHILE
       #SHELL POSITION >XY GCHAR BL <>
     UNTIL
-    THEN
-  THEN
     ERASE-SHELL
     ERASE-BLOCKS
     .ARMORY
+  THEN
 ;
 
 DECIMAL
@@ -323,7 +319,7 @@ DEFER MOVE-SHIP
     0 JOYST
     16 :CASE  MOVE-UP     BREAK;  \ move ship up
     08 :CASE  MOVE-DOWN   BREAK;  \ move ship down
-    01 :CASE  CANON       BREAK;  \ fire laser
+    01 :CASE ( CANON ) HONK      BREAK;  \ fire laser
   \ no key detected actions:
     DROP
     STOP-MOVING
