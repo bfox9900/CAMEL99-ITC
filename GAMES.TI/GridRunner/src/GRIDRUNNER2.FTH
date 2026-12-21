@@ -20,11 +20,13 @@ INCLUDE DSK1.MALLOC  \ simple low ram allocator
 
 NEEDS SPAWN FROM DSK1.MTASK99
 
-
 \ utilities
 : VBLANK  ( Vaddr n -- ) BL VFILL ; \ fill VDP memory with space char
 : CLIP    ( n lo hi -- n') ROT MIN MAX ; \ CLIP n to lo  hi range
 : BETWEEN ( n lo hi -- ?)  1+ WITHIN ;
+
+: GCHAR   (  x y -- c)    S" >VPOS VC@" EVALUATE ; IMMEDIATE \ text macro is faster
+: PUTCHAR ( char x y -- ) S" >VPOS VC!" EVALUATE ; IMMEDIATE
 
 \ fast typing
 : VTYPE  ( addr len ) DUP>R VPOS SWAP VWRITE  R> VCOL +!  ;
@@ -210,7 +212,6 @@ HEX
 CODE 8/1+   ( n -- n')  8/, 1+, NEXT, ENDCODE
 : >XY  ( pix piy -- x y)  8/1+  SWAP  8/1+ SWAP ;
 
-: PUTCHAR ( char x y -- ) S" >VPOS VC!" EVALUATE ; IMMEDIATE
 
 DECIMAL
 \ Random motion vector -5 .. 5
@@ -239,16 +240,17 @@ DECIMAL
     3 MOVING
 ;
 
-0 VALUE TASK1  \ will hold PID of scroller task when spawned
+0 VALUE LSCROLLER   \ holds PID of scroller task
+0 VALUE LAUNCHER    \ PID of weapon
 
-: CRASH  ( -- )  TASK1 SLEEP  Explode  DELALL ;
+: CRASH  ( -- )  LSCROLLER SLEEP  Explode  DELALL ;
 
 HEX
 83C8 CONSTANT RPTKEY \ magic address in TI-99 system
 
 DECIMAL
-: ENGINES    -2 NOISE -22 DB ;  \ background engine noise
-: THRUSTER   -10 DB  ;          \ louder hiss
+: ENGINES    -2 NOISE -20 DB ;  \ background engine noise
+: THRUSTER   -4 NOISE -12 DB  ; \ louder hiss
 
 : retro-rocket ( char -- ) \ fire retro-rocket
    THRUSTER
@@ -259,20 +261,22 @@ DECIMAL
 : MOVE-UP     LOJET retro-rocket    1 -11 #SHIP MOTION ;
 : MOVE-DOWN   HIJET retro-rocket    0  11 #SHIP MOTION ;
 
-: STOP-MOVING
+: STOP-SHIP-MOVING
     0 0 #SHIP MOTION         \ stop motion
     #FLAME DELSPRITE
-    GEN4 -24 DB               \ engine "idle" volume
+    ENGINES
 ;
 
 : DECAY   ( Speed -- ) 32 0 DO  I DB   DUP TICKS  LOOP  DROP ;
 
 : TINK     GEN3 1200 HZ  100 DECAY  GEN3 MUTE ; \ empty cannon sound
 
+
 : FIRE
     BULLET WHITE #SHIP POSITION #SHELL SPRITE  \ create the shell
-    17 0 #SHELL MOTION  \ launch the shell
+    19 0 #SHELL MOTION  \ launch the shell
     3 MOVING
+   -4 NOISE 0 DB
     SHELLS-USED 1+!
 ;
 
@@ -282,38 +286,51 @@ DECIMAL
 ;
 
 \ erases block 1 before and 2 after
-: ERASE-BLOCKS  #SHELL POSITION >XY >VPOS 1-  3 VBLANK ;
+: ERASE-BLOCKS  ( x y -- ) SWAP 2- SWAP >VPOS  7  VBLANK ;
 
-: CANNON ( -- )
-  SHELLS-USED @ 10 =
-  IF
-    TINK  ( the gun is empty )
+VARIABLE RANGE
+
+: DETECT-BLOCK ( -- x y ? )
+    BEGIN
+      #SHELL POSITION >XY
+      OVER 31 < >R   \ test x < 30 and save flag
+      2DUP GCHAR BL =  R@ AND  \ and the flag to end loop early
+    WHILES
+       PAUSE
+       2DROP
+       R> DROP
+    REPEAT
+    R>    \ true/false flag
+;
+
+: CANNON ( -- ) \ assinged to the launcher task
+  #SHELL
+  SHELLS-USED @ 9 >
+  IF TINK
   ELSE
     FIRE
-    BEGIN
-      PAUSE
-      #SHELL POSITION >XY GCHAR BL <>
-    UNTIL
-    ERASE-SHELL
-    ERASE-BLOCKS
-    BEEP
-    .ARMORY
+    DETECT-BLOCK
+    IF  -2 NOISE 0 DB 60 MS THEN
+    ERASE-BLOCKS ERASE-SHELL
+    MUTE
   THEN
+  STOP
 ;
 
 DECIMAL
 \ DEFER works like a forward reference. We assign what it does later
 DEFER MOVE-SHIP
+
 : RPTKEY  ( -- c)  RPTKEY ON   KEY? ;
 
 : KEY-MOVER ( -- )
     RPTKEY
     [CHAR] E :CASE  MOVE-UP     BREAK;  \ move ship up
     [CHAR] X :CASE  MOVE-DOWN   BREAK;  \ move ship down
-    [CHAR] Q :CASE  CANNON      BREAK;  \ fire GUN
+    [CHAR] Q :CASE  LAUNCHER RESTART  BREAK;  \ fire GUN
   \ no key detected actions:
     DROP
-    STOP-MOVING
+    STOP-SHIP-MOVING
 ;
 
 : JOYST-MOVER ( -- )
@@ -321,10 +338,10 @@ DEFER MOVE-SHIP
     0 JOYST
     16 :CASE  MOVE-UP     BREAK;  \ move ship up
     08 :CASE  MOVE-DOWN   BREAK;  \ move ship down
-    01 :CASE  CANNON      BREAK;  \ fire laser
+    01 :CASE  LAUNCHER RESTART  BREAK;  \ fire laser
   \ no key detected actions:
     DROP
-    STOP-MOVING
+    STOP-SHIP-MOVING
 ;
 
 : CONTROL-SELECTOR
@@ -345,7 +362,6 @@ DEFER MOVE-SHIP
   [CHAR] 2 :CASE  ['] KEY-MOVER IS MOVE-SHIP    BREAK;
   DROP
 ;
-
 
 \ fast score printing
 : .##### ( u --) ABS 0 <#  # # # # #  #> VTYPE PAUSE ;
@@ -502,42 +518,19 @@ VARIABLE SPEED
 ;
 
 \ **********************************************************
-: GET-READY
-    \ first moves get no points
-    31 0 DO
-      NEXTCOLUMN
-      SPEED @ TICKS  \ the ticks counter for fast durations
-      MOVE-SHIP
-      .SCORE
-    LOOP
-    GREEN BRICKS
-;
-
-: TEST-SHELL
-    #SHELL POSITION >XY >VPOS VC@ BL <>
-    IF
-       TINK
-       BL  #SHELL POSITION >XY PUTCHAR
-    THEN
-;
-
 \ return true if ship position is over a space char (BL)
-: SAFE?    ( -- ?)
-   #SHIP POSITION >XY  GCHAR BL = ;
-
 : GAMELOOP
     ENGINES
-    GET-READY
+ \   GET-READY
     0   \ scroll counter on data stack
-    TASK1 RESTART
+    LSCROLLER RESTART
     BEGIN
-      SAFE?
+      #SHIP POSITION >XY GCHAR BL =
     WHILE
       PAUSE
       10 +TO score  \ 10 points for every good loop
-      .SCORE
+      .SCORE .ARMORY
       MOVE-SHIP
-      TEST-SHELL
     REPEAT
     DROP
 ;
@@ -555,7 +548,8 @@ VARIABLE SPEED
     GRAPHICS
     TITLE-PAGE
     CONTROL-SELECTOR
-    ['] SCROLLER-TASK SPAWN TO TASK1
+    ['] SCROLLER-TASK SPAWN TO LSCROLLER
+    ['] CANNON SPAWN TO LAUNCHER
     AUTOMOTION
     MULTI
     BEGIN

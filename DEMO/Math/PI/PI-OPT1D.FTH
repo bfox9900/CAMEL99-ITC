@@ -47,6 +47,7 @@
 
 \ Sept 8, 2025 Exanded D- to a macro. 6% further improvement
 \ Sept 14, 2025 iNCLUDED DSK1.SKIPSCANW to improve +INDEX and ZERO?
+\ Dec 13, 2026  added missed '@' in ?CLOSE-OUTPUT
 
 \ NEEDS DUMP   FROM DSK1.TOOLS
 
@@ -58,7 +59,7 @@ NEEDS MARKER FROM DSK1.MARKER
 NEEDS MORE   FROM DSK1.MORE
 
 \ for saving results to file
-NEEDS OUTH   FROM DSK1.OUTFILE
+NEEDS OPEN-OUTPUT FROM DSK1.OUTFILE
 NEEDS .R     FROM DSK1.UDOTR
 
 
@@ -259,10 +260,12 @@ VARIABLE SPIN#
 
 DECIMAL
 : ?OPEN-FILE   PARSE-NAME DUP IF  MAKE-OUTPUT EXIT THEN  2DROP ;
-: ?CLOSE-FILE  OUTH IF CLOSE-OUTPUT THEN ;
+: ?CLOSE-FILE  OUTH @ IF CLOSE-OUTPUT THEN ;
 : ?BREAK       ?TERMINAL IF ?CLOSE-FILE TRUE ABORT" Print halted" THEN ;
 
 DECIMAL
+: ?CR   VCOL @ 38 > IF CR THEN ;
+
 : PRINT ( [ <path> ] )  \ optional path can echo data to I/O device
   ?OPEN-FILE
   CR
@@ -271,11 +274,11 @@ DECIMAL
   CR ." Processing time: " ELAPSED$ COUNT TYPE
   CR ." ---"
   CR RESULT  DUP@ 0 .R  [CHAR] . EMIT CR
-  NDIGIT 0
+  NDIGIT 1+ 0
   ?DO
     0 OVER !
     DUP 10000 MULTIPLY
-    DUP@ 0 <#  # # # #  #> TYPE SPACE
+    DUP@ 0 <#  # # # #  #> TYPE  ?CR
     ?BREAK
   4 +LOOP
   DROP
