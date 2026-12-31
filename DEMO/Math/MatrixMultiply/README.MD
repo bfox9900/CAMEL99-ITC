@@ -15,7 +15,7 @@ I made use of these ultra simple operators to count bytes allocated in the dicti
 : [[   ( -- addr) HERE ;   \ record start of memory
 : ]]   ( -- addr len) HERE OVER - ;  \ compute bytes used
 ```
-You can study how the code works in detail in the source file, but here is the simple language doing the matrix multiplication.
+You can study how the code works in detail in the source file, but here is the simple language doing the matrix multiplication. https://github.com/bfox9900/CAMEL99-ITC/blob/master/DEMO/Math/MatrixMultiply/MMUL.FTH
 
 In true Forth style at this stage matrices are statically allocated.
 Internally I used VALUEs to hold pointers to the arguments for MMUL.  It's not re-entrant but at the moment it doesn't need to be.
