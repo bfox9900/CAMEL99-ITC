@@ -56,6 +56,12 @@ DECIMAL
 
 \ USAGE:
 a b O MMUL
+
 O []PRINT
+[[
+58 , 64 ,
+139 , 154 ,
+]] ok
+
 
 ```

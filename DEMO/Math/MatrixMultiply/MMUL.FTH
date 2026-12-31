@@ -56,7 +56,7 @@ DECIMAL
     CR ." [[ "  CR
     []$ ( -- addr len )
     BEGIN DUP
-    WHILE OVER @ .  ." ,"  OUT 1+!
+    WHILE OVER @ .  ." , "  OUT 1+!
           2 /STRING
           OUT @ R@ > IF  CR  OUT OFF THEN
     REPEAT
