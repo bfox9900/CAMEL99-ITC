@@ -52,7 +52,7 @@ DECIMAL
 
 \ manually create the output matrix
 [[  0 , 0 ,
-    0 , 0 ,  ]]  2 2 MATRIX: O  ( OUTPUT matrix )
+    0 , 0 ,  ]]  2 2 MATRIX: O
 
 \ USAGE:
 a b O MMUL
