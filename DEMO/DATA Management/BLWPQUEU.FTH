@@ -126,7 +126,7 @@ QREGS PROG: QSTAT ( 0 -- ?)
 : QC@    ( -- c |-1) 0 DEQ DUP TRUE = ABORT" Q empty" ;
 : Q$! ( addr len -- ) BOUNDS DO  I C@ QC! LOOP ;
 
-: PRINTQ ( -- )
+: PRINTQ ( -- ) \ emit all bytes in queue, NO error if empty
         BEGIN
           0 DEQ
         DUP 0> WHILE
@@ -134,15 +134,20 @@ QREGS PROG: QSTAT ( 0 -- ?)
         REPEAT
         DROP ;
 
-: LOAD-BYTES    [CHAR] :  BL ?DO   I QC!   LOOP ;
+: LOAD-#S
+    BL QC!
+    [CHAR] :  [CHAR] 1 ?DO   I QC!   LOOP
+    BL QC! ;
 
 
 : LOAD-STRINGS
+    LOAD-#S
     S" String #1. " Q$!
     S" String #2. " Q$!
     S" String #3. " Q$!
     S" String #4. " Q$!
     S" String #5. " Q$!
+    S" // " Q$!
 ;
 
 : TEST  ( -- )
@@ -153,10 +158,10 @@ QREGS PROG: QSTAT ( 0 -- ?)
         CR ." Testing character Queue"
         BEGIN
           CR
-          CR ." Loading 5 strings into Q..."
+          CR ." Loading Q ..."
           LOAD-STRINGS
           CR
-          CR ." Reading ALL strings..."
+          CR ." Printe ALL 'Q' bytes ..."
           CR PRINTQ CR
           ?TERMINAL
         UNTIL ;
