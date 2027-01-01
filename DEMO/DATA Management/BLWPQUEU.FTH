@@ -1,4 +1,4 @@
-\ byte queue using Workspace as replacment for variables
+\ byte queue using Workspace variables. Updated 2026 B. FOX
 
 \ Concept here is to replace variables that manage circular pointers
 \ with registers in a workspace. This should need less code because registers
