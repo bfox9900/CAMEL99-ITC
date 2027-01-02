@@ -5,6 +5,16 @@
 \ do not need to be loaded if the workspace is initialized first.
 \ It should also run faster because the data is always in registers.
 
+\ ==========[] Q workspace register usage ]==========
+\ R7  byte counter
+\ R8  base address of queue data
+\ R9  Q input pointer
+\ R10 Q output pointer
+\ R11 max size of data
+\ R12 inverted mask for pointer wrap around
+\ R13 .. R15  previous machine state
+\ ===================================================
+
 \ Interface to Forth is via the Forth TOS register with the [TOS] macro.
 
 NEEDS DUMP  FROM DSK1.TOOLS
@@ -43,15 +53,6 @@ HEX
 : (R9)   R9 () ;
 : (R10)  R10 () ;
 
-\ ==========[] Q workspace register usage ]==========
-\ R7  byte counter
-\ R8  base address of queue data
-\ R9  Q input pointer
-\ R10 Q output pointer
-\ R11 max size of data
-\ R12 inverted mask for pointer wrap around
-\ R13 .. R15  previous machine state
-\ ===================================================
 
 QREGS PROG: INIT-QREGS ( 'queue -- ) \ code that initializes wksp
       [TOS] R8 MOV,     \ R8 holds the Q data buffer address
