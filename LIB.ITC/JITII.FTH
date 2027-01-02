@@ -1,4 +1,5 @@
-\ jit-II.fth Compiles inline code as headless words in HEAP  Nov 29 2022
+\ jit-II.fth Compiles inline code as headless words in Dictionary 2025
+\ Jan 2027 Added JIT[  ]JIT  for inline optimizations
 
 \ Problem:
 \ ITC Forth spends 50% of it's time running 3 instructions call NEXT.
@@ -214,6 +215,22 @@ FORTH DEFINITIONS
     POSTPONE [
     ?CS              \ check control flow stack
 ; IMMEDIATE
+
+\ Inline JIT compiler
+NEEDS REFILL FROM DSK1.REFILL
+
+HEX
+: JIT[   \ Begin Forth Assembly Code within high-level Forth
+   HERE CELL+ ,            \ compile a pointer to the next cell
+   HERE CELL+ ,            \ which is the CFA of the inline code
+   ALSO JITS
+   1 PARSE <JIT>           \ parse line and feed to JIT compiler loop
+;  IMMEDIATE
+
+: ]JIT   \ Back to high-level Forth
+    0209 , HERE 2 CELLS + ,  \ LI R9,HERE+4  (move Forth IP to after NEXT,)
+    NEXT,                    \ complile return to Forth interpreter
+;   IMMEDIATE
 
 HERE SWAP -
 CR DECIMAL . .( bytes)

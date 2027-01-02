@@ -7,7 +7,10 @@ INCLUDE DSK1.GRAFIX
 INCLUDE DSK1.RANDOM  \ *NEW*
 INCLUDE DSK1.MACROS
 INCLUDE DSK1.MARKER
-INCLUDE DSK1.JITII
+\ NEEDS JIT: FROM DSK1.JITII
+
+
+MARKER /BRICKS
 
 CR .( Compiling BRICKS...)
 
@@ -18,12 +21,12 @@ CREATE BRICK1  0000 , 0000 , 0000 , 3F7F ,
 CREATE BRICK2  0103 , 0303 , 0303 , FFFF ,
 
 DECIMAL
-JIT: BRICKS ( -- )
+: BRICKS ( -- )
     7 0 DO
-        BRICK1 I 8* 40 + CHARDEF
-        BRICK2 I 8* 41 + CHARDEF
+        BRICK1  I 8* 40 +  CHARDEF
+        BRICK2  I 8* 41 +  CHARDEF
     LOOP
-;JIT
+;
 
 HEX
 CREATE SHADOWS
@@ -47,18 +50,30 @@ DECIMAL
     11 15 16 COLOR
 ;
 
-\ ** MACROS are used to speed up these critical routines **
-\ rather than computing VDP address from row/col every time
-\ we use translation functions on the initial address
 MACRO >Right    " 2+"          ( Vaddr -- vaddr' )
-MACRO >Down     " C/L@ +"      ( Vaddr -- vaddr' )
-MACRO >Corner   " C/L@ + 1+"   ( Vaddr -- vaddr' )
-MACRO >Diagonal " C/L@ + 2+"   ( Vaddr -- vaddr' )
+
+\ JIT compiler combines these words as inline code
+\ *NOTE*  you must put the code on the line AFTER the name
+JIT: >Down ( Vaddr -- vaddr' )
+    C/L@ +
+;JIT
+
+JIT: >Corner  ( Vaddr -- vaddr' )
+    C/L@ + 1+
+;JIT
+
+JIT: >Diagonal ( Vaddr -- vaddr' )
+    C/L@ + 2+
+;JIT
 
 \ combine char & char+1 into an integer and write in 1 operation
-MACRO .BRICK  " DUP 1+ SWAP FUSE  OVER V!"  ( Vaddr char -- Vaddr)
+JIT: .BRICK  ( Vaddr char -- Vaddr)
+     DUP 1+ SWAP FUSE  OVER V!
+;JIT
 
-MACRO SHADOW? " DUP VC@ DUP 39 <"  ( Vaddr -- Vaddr ?)
+JIT: SHADOW?  ( Vaddr -- Vaddr ?)
+    DUP VC@ DUP 39 <
+;JIT
 
 : ?DIAGLINE   SHADOW? IF  1 OR SWAP VC! EXIT   THEN 2DROP ;
 : ?DWNLINE    SHADOW? IF  2 OR SWAP VC! EXIT   THEN 2DROP ;
@@ -74,7 +89,7 @@ DECIMAL
     SET-COLORS
     BEGIN
       BEGIN
-        30 RND 23 RND >VPOS DUP ( -- Vaddr Vaddr )
+        30 RND 23 RND >VPOS DUP
         V@ SPLIT  \ read 2 bytes and split them
         40 <  SWAP 40 < AND
       WHILE

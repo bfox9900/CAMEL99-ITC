@@ -73,7 +73,7 @@ DECIMAL
     SET-COLORS
     BEGIN
       BEGIN
-        30 RND 23 RND >VPOS DUP ( -- Vaddr Vaddr )
+         30 RND 23 RND  >VPOS DUP ( -- Vaddr Vaddr )
         V@ SPLIT  \ read 2 bytes and split them
         40 <  SWAP 40 < AND
       WHILE
