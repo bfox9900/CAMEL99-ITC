@@ -1,11 +1,11 @@
 
-\ CAMEL99 DTC        1:07.35
-\ w/HSPRIMS          1:00.31
 \                                            Min:sec   Iterations
 \ TI-99                  Camel99 with JIT    00:25.23  (20)
+\ TI-99                  Camel99 DTC         01:00.31  (20)
 \ TI-99                  TurbForth           01:19.00  (20)
 \ TI-99                  Camel99 ITC         01:26.38  (20)
 \ KC 85/4 U880D 1.77Mhz	KC-Forth	          01:32     (1)
+\ Space Age2 MIPS1	     pForth	          01:24     (20)
 
 \ INCLUDE DSK1.HSPRIMS  \ for DTC only
 INCLUDE DSK1.ELAPSE
