@@ -15,14 +15,15 @@ S" /PAD" ENVIRONMENT? 0= [IF] 84 [THEN] CONSTANT PADLENGTH
 : S=  ( A1 U1 A2 U2 -- FLAG ) COMPARE 0= ;
 : K*  ( N -- 1024*N )  1024 * ;
 : @+  ( A -- A' X )  DUP CELL+ SWAP @ ;
-: !+  ( X A -- A+  )  TUCK ! CELL+ ; \ bf: changed arg order to be like ! 
+: !+  ( X A -- A+  )  TUCK ! CELL+ ; \ bf: changed arg order to be like !
 : ++  ( A -- )  1 SWAP +! ;
 : -DIGIT  ( C -- N )  [CHAR] 0 -  DUP 9 >  7 AND - ;
 : (.)  ( N -- CA U )  DUP ABS 0 <#  #S  ROT SIGN  #> ;
 : >D  ( A U -- D )  0 0 2SWAP >NUMBER NIP NIP ;
 : >N  ( A U -- N )  >D D>S ;
 
-: ARRAY  \ DEFINE AN ARRAY OF N CELLS
+: ARRAY  \ define an array of n cells
+( see: ARRAYS.FTH for faster version)
    CREATE ( +N -- ) CELLS ALLOT
    DOES> ( +N -- A ) SWAP CELLS + ;
 
@@ -51,13 +52,17 @@ S" /PAD" ENVIRONMENT? 0= [IF] 84 [THEN] CONSTANT PADLENGTH
 
 : PREPARSE  >IN @ >R <NEXT> R> >IN ! ;
 
+
+NEEDS COMPARE FROM DSK1.COMPARE
+NEEDS REFILL  FROM DSK1.REFILL
+
 : MANY:  ( ... -- ... )   \ usage: many <word> ... ;
    ' >R
    BEGIN
      PREPARSE 2DUP S" ;" COMPARE
    WHILE
      2DUP S" (" S= IF 2DROP POSTPONE (  ELSE   ( fix colorizer :)
-     2DUP S" \" S= IF 2DROP POSTPONE \  ELSE 
+     2DUP S" \" S= IF 2DROP POSTPONE \  ELSE
                NIP IF R@ EXECUTE        ELSE
                       REFILL 0= ABORT" ; MISSING AFTER MANY"
      THEN THEN THEN
