@@ -1,4 +1,5 @@
-\ S= adapted from Camel Forth MSP430
+\ S=  adapted from Camel Forth MSP430
+\ S= is used in FIND in the original Camel Forth.
 
 NEEDS POP, FROM DSK1.ASM9900
 NEEDS DUMP FROM DSK1.TOOLS
